@@ -38,6 +38,7 @@ import random
 import re
 import socket
 import ssl
+import stat
 import sys
 import threading
 import time
@@ -1282,13 +1283,26 @@ def reader_loop():
                     emit("ERROR", "handler-fail", repr(e), line[:80])
 
 
+def make_fifo():
+    """The command FIFO, kept when it is already there. A writer that opened
+    it while the bot was down is blocked in open() waiting for a reader: this
+    process becomes that reader. Unlinking and recreating the FIFO would leave
+    the writer waiting forever on an inode nobody opens again."""
+    try:
+        st = os.lstat(FIFO)
+    except FileNotFoundError:
+        st = None
+    if st is not None and not stat.S_ISFIFO(st.st_mode):
+        os.remove(FIFO)
+        st = None
+    if st is None:
+        os.mkfifo(FIFO, 0o600)
+    else:
+        os.chmod(FIFO, 0o600)
+
+
 def writer_loop():
-    if os.path.exists(FIFO):
-        try:
-            os.remove(FIFO)
-        except Exception:
-            pass
-    os.mkfifo(FIFO, 0o600)
+    make_fifo()
     emit("FIFO_READY", FIFO)
     while True:
         with open(FIFO, "r") as f:
