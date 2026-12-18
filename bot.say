@@ -20,7 +20,7 @@
 # policy — the tool does not rate-limit you).
 set -euo pipefail
 
-FIFO="$(dirname "$(readlink -f "$0")")/bot.send"
+FIFO="${BOT_FIFO:-$(dirname "$(readlink -f "$0")")/bot.send}"
 verb=SAY
 while [[ "${1:-}" == -* ]]; do
   case "$1" in
@@ -32,6 +32,7 @@ while [[ "${1:-}" == -* ]]; do
 done
 target="${1:?bot.say: missing target (e.g. #chan or a nick)}"
 
+[[ -p "$FIFO" ]] || { echo "bot.say: FIFO unavailable" >&2; exit 1; }
 sent=0
 {
   while IFS= read -r line || [[ -n "$line" ]]; do

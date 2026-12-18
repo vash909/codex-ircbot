@@ -15,7 +15,7 @@ target that is not the reserved channel itself:
 A hit drops the line. There is no override verb on purpose: an override is
 the thing that gets used at 3am on the one line that should not have gone.
 Paraphrase gets through — no word-level filter stops it. That half stays in
-the session's standing orders (its CLAUDE.md).
+the session's standing orders (its AGENTS.md).
 
 The bot instances (one per network) are separate processes, and the worst
 leak is exactly the cross-network one, so the state is on disk: `bot.reserved`

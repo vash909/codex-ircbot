@@ -434,7 +434,7 @@ class StartE2ETest(unittest.TestCase):
         xdg = os.path.join(self.dir, "xdg")
         with mock.patch.dict(os.environ, {"XDG_STATE_HOME": xdg}):
             self.start()
-        state = os.path.join(xdg, "claude-ircbot", "examplenet.e2e.json")
+        state = os.path.join(xdg, "codex-ircbot", "examplenet.e2e.json")
         self.assertEqual(str(bot.bridge.engine.state_path), state)
         self.assertTrue(os.path.exists(state))
         self.assertEqual(stat.S_IMODE(os.stat(os.path.dirname(state)).st_mode), 0o700)

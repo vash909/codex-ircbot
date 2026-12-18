@@ -1,0 +1,5 @@
+# Drop-in to use the original direct TLS client instead of Grappa.
+[Service]
+LoadCredential=
+ExecStart=
+ExecStart=/usr/bin/python3 -Bu /opt/codex-ircbot/bot.py

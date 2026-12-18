@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-Minimal IRC bot bridging a claude-code conversation <-> an IRC network.
+Minimal IRC bot bridging a Codex conversation <-> an IRC network.
 
 - TLS connect to $IRC_HOST:$IRC_PORT (6697 by default) as $IRC_NICK.
 - Every line logged to ./bot.log (next to this script).
-- Selected events emitted to stdout (one line each) so a Monitor sees them.
+- Selected events emitted to stdout (one line each) for local sidecars.
 - Reads commands from FIFO ./bot.send:
     SAY <target> <text>     -> splits into safe PRIVMSGs
     ACT <target> <text>     -> CTCP ACTION
@@ -62,8 +62,8 @@ def _cfg(key, default):
 HOST = _cfg("IRC_HOST", "")
 PORT = int(_cfg("IRC_PORT", "6697"))
 NICK = _cfg("IRC_NICK", "")
-IDENT = _cfg("IRC_IDENT", "claude")
-REAL = _cfg("IRC_REAL", "github.com/vjt/claude-ircbot")
+IDENT = _cfg("IRC_IDENT", "codex")
+REAL = _cfg("IRC_REAL", "github.com/vash909/codex-ircbot")
 
 # Source address to bind before connecting. Empty = let the kernel pick. It
 # exists because two bots can share a host and still need two different vhosts:
@@ -108,12 +108,12 @@ RESERVED_STORE = _cfg("BOT_RESERVED_STORE", os.path.join(HERE, "reserved_recent.
 # One identity per network: each instance has its own key, state and network id.
 # The network id binds the state file, so it must never change for an instance
 # (unlike the server or network name, which can change). The state defaults to
-# $XDG_STATE_HOME/claude-ircbot/<network id>.e2e.json: out of the repo, and one
-# per instance. The key and the state are secrets the bot's Claude session must
+# $XDG_STATE_HOME/codex-ircbot/<network id>.e2e.json: out of the repo, and one
+# per instance. The key and the state are secrets the bot's Codex session must
 # not reach either (README "Out of the session's reach").
 # The pins file (BOT_E2E_PINS) holds the only keys the bot talks E2E with, and
 # the bot only ever READS it: the operator makes it root-owned, or denies it to
-# the bot's Claude session (see README). Required once E2E is on.
+# the bot's Codex session (see README). Required once E2E is on.
 E2E_KEY = _cfg("BOT_E2E_KEY", "")
 E2E_STATE = _cfg("BOT_E2E_STATE", "")
 E2E_NETWORK = _cfg("BOT_E2E_NETWORK", "")
@@ -259,7 +259,7 @@ def idle_ticker_loop() -> None:
                     fired.append(chan)
         for chan in fired:
             emit("IDLE", chan)
-            # also to bot.log so Monitor tails pick it up alongside IRC traffic
+            # also to bot.log so log readers pick it up alongside IRC traffic
             log("*", f"IDLE {chan}")
 
 
@@ -273,7 +273,7 @@ def _startup_lines():
 
 
 def _is_me(nick: str) -> bool:
-    return nick.lower() in (NICK.lower(), (tmp_nick or "").lower())
+    return nick.lower() in (me.lower(), NICK.lower(), (tmp_nick or "").lower())
 
 
 def converge_loop() -> None:
@@ -302,10 +302,19 @@ def converge_loop() -> None:
                     time.sleep(0.5)
 
 
+agent = None
+
+
 def emit(kind, *parts):
-    # [HH:MM] prefix gives the Monitor/Claude a real time anchor per event
-    # instead of extrapolating elapsed time from turn order. Minutes only;
-    # the monitor script's grep (examples/start-monitor.sh) tolerates it.
+    if agent:
+        try:
+            agent.event(kind, parts)
+        except Exception as exc:
+            print("CODEX_EVENT_ERROR", type(exc).__name__, flush=True)
+    if os.getenv("BOT_PRIVATE_EVENTS") == "1":
+        print(f"[{_now('%H:%M')}] {kind}", flush=True)
+        return
+    # Preserve the timestamped event format for local sidecars.
     print(f"[{_now('%H:%M')}] " + kind + " " + " ".join(str(p) for p in parts), flush=True)
 
 
@@ -348,7 +357,7 @@ def load_dm_allow():
 
 def dm_allowed(nick, host):
     n = nick.lower()
-    return any(an == n and fnmatch.fnmatch(host, hg) for an, hg in dm_allow_rules)
+    return any(host and an == n and fnmatch.fnmatch(host, hg) for an, hg in dm_allow_rules)
 
 
 def is_trust_listed(nick):
@@ -359,7 +368,7 @@ def is_trust_listed(nick):
 def host_matches(nick, host):
     n = nick.lower()
     for tn, hg in trust_rules:
-        if tn == n and fnmatch.fnmatch(host, hg):
+        if host and tn == n and fnmatch.fnmatch(host, hg):
             return True
     return False
 
@@ -383,7 +392,7 @@ def trust_check(nick, host):
 
 
 # Hard block on private messages from strangers. A written policy alone is not
-# enough: by the time Claude can apply it, the payload is
+# enough: by the time Codex can apply it, the payload is
 # already in its context. Dropping at the bot is the only real filter.
 #
 # The gate is `is_trust_listed`, NOT full `trust_check`: full trust needs a 307
@@ -579,71 +588,16 @@ def split_say(target, text, origin=None):
         b = b[cut:]
 
 
-# !bolletta (alias !token, !usage): the Claude subscription usage, read from the
-# endpoint Claude Code's `/usage` calls. OFF unless BOT_USAGE_CMDS=1: it reads
-# Claude Code's OAuth token from disk (BOT_USAGE_CREDS) and sends it to an
-# undocumented Anthropic endpoint, so the parse is defensive. Trusted senders
-# only. The token is re-read on every call and NEVER refreshed here — a
-# refresh from this side would rotate it under the live session.
+# Only the isolated worker talks to the Codex account API.
 USAGE_ON = _cfg("BOT_USAGE_CMDS", "0") not in ("", "0", "no", "off", "false")
 USAGE_CMDS = ("!bolletta", "!token", "!usage")
-USAGE_URL = "https://api.anthropic.com/api/oauth/usage"
-USAGE_CREDS = _cfg("BOT_USAGE_CREDS", os.path.expanduser("~/.claude/.credentials.json"))
-USAGE_LABELS = {"session": "5h session", "weekly_all": "week"}
-USAGE_DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
-
-
-def _usage_reset(iso):
-    try:
-        t = datetime.fromisoformat(iso).astimezone(_TZ)
-        return f"{USAGE_DAYS[t.weekday()]} {t:%H:%M}"
-    except (TypeError, ValueError):
-        return "?"
-
-
-def usage_line():
-    import json
-    import urllib.error
-    import urllib.request
-    try:
-        with open(USAGE_CREDS) as f:
-            tok = json.load(f)["claudeAiOauth"]["accessToken"]
-    except (OSError, ValueError, KeyError) as e:
-        return f"usage: credentials unreadable ({type(e).__name__})"
-    req = urllib.request.Request(USAGE_URL, headers={
-        "Authorization": f"Bearer {tok}",
-        "anthropic-beta": "oauth-2025-04-20",
-    })
-    try:
-        with urllib.request.urlopen(req, timeout=10) as r:
-            data = json.load(r)
-    except urllib.error.HTTPError as e:
-        return f"usage: HTTP {e.code}"
-    except (OSError, ValueError) as e:
-        return f"usage: error ({type(e).__name__})"
-    parts = []
-    for lim in data.get("limits") or []:
-        if not isinstance(lim, dict):
-            continue
-        kind = lim.get("kind")
-        pct = lim.get("percent")
-        if kind == "weekly_scoped":
-            if not pct:
-                continue
-            model = ((lim.get("scope") or {}).get("model") or {}).get("display_name") or "?"
-            label = f"week {model}"
-        else:
-            label = USAGE_LABELS.get(kind, kind)
-        parts.append(f"{label} {pct}% (reset {_usage_reset(lim.get('resets_at'))})")
-    if not parts:
-        return "usage: no readable limits in the reply"
-    return "usage: " + " · ".join(parts)
 
 
 def usage_reply(target):
-    line = usage_line()
-    split_say(target, line, "bolletta")
-    emit("BOLLETTA", f"TO={target}", line)
+    if agent:
+        agent.usage(target)
+    else:
+        emit("CODEX_ERROR", "usage requires BOT_AGENT_SOCKET")
 
 
 def bot_command(body, own_nick):
@@ -759,7 +713,7 @@ def _dcc_drain(conn):
 def _dcc_event(kind, *parts):
     """Emit a DCC lifecycle event on BOTH stdout and bot.log.
 
-    stdout is the Monitor's stream; bot.log is what the sidecars tail. A
+    stdout is the event stream; bot.log is what the sidecars tail. A
     sidecar that wants to announce "<nick> got the file" only follows
     bot.log (it is the PRIVMSG stream), so without this second write the
     completion would be invisible to it. Same trick as IDLE above.
@@ -919,7 +873,7 @@ def handle_server_line(line):
     prefix, cmd, rest = m.groups()
     nick = prefix.split("!")[0] if prefix else ""
     # Host from the source prefix (nick!user@host). Computed once so EVERY
-    # emitted event can carry HOST= — the Monitor must never be host-blind on a
+    # emitted event can carry HOST= — a sidecar must never be host-blind on a
     # JOIN/NICK: a nick that imitates a trusted one (`alice_` for `alice`) is
     # told apart by its host, and without HOST= only the raw bot.log shows it.
     host = prefix.split("@", 1)[1] if prefix and "@" in prefix else ""
@@ -1074,7 +1028,7 @@ def handle_server_line(line):
         target_chan = parts[1] if len(parts) == 2 else rest.split()[-1]
         trusted, reason = trust_check(nick, host)
         emit("INVITE", nick, f"HOST={host}", target_chan, "trusted" if trusted else f"untrusted:{reason}")
-        if trusted:
+        if trusted and _cfg("BOT_AUTO_INVITE", "1") == "1":
             send_raw(f"JOIN {target_chan}")
         return
     if cmd == "KICK":
@@ -1119,7 +1073,7 @@ def handle_server_line(line):
             ctcp = body.strip("\x01")
             emit("CTCP", f"FROM={nick}", f"HOST={host}", f"TO={target}", f"BODY={ctcp}")
             if ctcp.upper() == "VERSION":
-                send_raw(f"NOTICE {nick} :\x01VERSION claude-code PoC\x01")
+                send_raw(f"NOTICE {nick} :\x01VERSION codex-ircbot\x01")
             elif ctcp.upper().startswith("PING"):
                 send_raw(f"NOTICE {nick} :\x01{ctcp}\x01")
             return
@@ -1323,7 +1277,7 @@ def _e2e_bound(verb, target):
 def _e2e_unescape(text):
     """ESAY/EACT text with `\\n` as a line break and `\\\\` as a backslash:
     the FIFO is one command per line, the encrypted message need not be
-    (claude-ircbot#8). Any other backslash stays as typed."""
+    (vjt/claude-ircbot#8). Any other backslash stays as typed."""
     return re.sub(r"\\([\\n])", lambda m: "\n" if m.group(1) == "n" else "\\", text)
 
 
@@ -1471,7 +1425,7 @@ def _start_e2e():
     state = E2E_STATE
     if not state:
         base = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
-                            "claude-ircbot")
+                            "codex-ircbot")
         os.makedirs(base, mode=0o700, exist_ok=True)
         state = os.path.join(base, f"{E2E_NETWORK}.e2e.json")
     pins = e2e_bridge.PinsFile(E2E_PINS, emit)
@@ -1524,12 +1478,30 @@ def check_config():
         idle_state.update({c: None for c in ranges})
 
 
-def main():
-    global sock
+def start_threads():
+    threading.Thread(target=writer_loop, daemon=True).start()
+    threading.Thread(target=idle_ticker_loop, daemon=True).start()
+    threading.Thread(target=converge_loop, daemon=True).start()
+    if bridge:
+        threading.Thread(target=e2e_ticker_loop, daemon=True).start()
+
+
+def prepare():
+    global agent
     check_config()
     load_trust()
     load_dm_allow()
     _start_e2e()   # before connecting: the 005 that sizes E2E lines comes early
+    path = os.getenv("BOT_AGENT_SOCKET")
+    if path:
+        from agent_link import Link
+        agent = Link(sys.modules[__name__], path)
+        agent.start()
+
+
+def main():
+    global sock
+    prepare()
     ctx = ssl.create_default_context()
     if not TLS_VERIFY:
         # Order matters: check_hostname must go first, CERT_NONE with hostname
@@ -1557,11 +1529,7 @@ def main():
     send_raw(f"NICK {NICK}")
     send_raw(f"USER {IDENT} 0 * :{REAL}")
 
-    threading.Thread(target=writer_loop, daemon=True).start()
-    threading.Thread(target=idle_ticker_loop, daemon=True).start()
-    threading.Thread(target=converge_loop, daemon=True).start()
-    if bridge:
-        threading.Thread(target=e2e_ticker_loop, daemon=True).start()
+    start_threads()
     reader_loop()
 
 

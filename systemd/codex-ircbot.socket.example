@@ -1,0 +1,13 @@
+[Unit]
+Description=Local Codex IRC worker socket
+
+[Socket]
+ListenStream=/run/codex-ircbot.sock
+SocketUser=ircbot-transport
+SocketMode=0600
+Accept=yes
+MaxConnections=8
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

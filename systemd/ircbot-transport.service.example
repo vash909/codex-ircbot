@@ -1,0 +1,37 @@
+[Unit]
+Description=IRC transport for Codex via Grappa
+After=network-online.target grappa.service codex-ircbot.socket
+Wants=network-online.target
+Requires=codex-ircbot.socket
+StartLimitIntervalSec=0
+
+[Service]
+User=ircbot-transport
+Group=ircbot-transport
+WorkingDirectory=/var/lib/ircbot-transport
+Environment=BOT_LOG=bot.log BOT_FIFO=bot.send BOT_ENV=.env
+Environment=BOT_TRUST=bot.trust BOT_DM_ALLOW=bot.dmallow BOT_STARTUP=bot.startup
+Environment=BOT_RESERVED=bot.reserved BOT_RESERVED_STORE=reserved_recent.tsv
+Environment=BOT_AGENT_SOCKET=/run/codex-ircbot.sock BOT_PRIVATE_EVENTS=1
+Environment=BOT_AUTO_INVITE=0 BOT_USAGE_CMDS=1 BOT_TZ=Europe/Rome
+EnvironmentFile=/etc/codex-ircbot/transport.env
+LoadCredential=grappa.token:/etc/codex-ircbot/grappa.token
+ExecStart=/usr/bin/python3 -Bu /opt/codex-ircbot/grappa.py
+Restart=always
+RestartSec=30s
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/var/lib/ircbot-transport
+InaccessiblePaths=/var/lib/codex-ircbot /etc/codex-ircbot
+MemoryMax=192M
+
+[Install]
+WantedBy=multi-user.target

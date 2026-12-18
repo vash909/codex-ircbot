@@ -30,18 +30,16 @@ bot.e2e*
 .bot.e2e*
 
 # Deployment config, never in the repo (templates: *.example).
-CLAUDE.md
+AGENTS.md
+.codex/
+.venv/
+*.token
+*.env
+auth.json
+conversations/
 systemd/*.service
-systemd/*.timer
-.claude/settings.local.json
-.claude/gate.local.json
-.claude/watchd.json
-
-# The skills that run YOUR deployment: copy examples/skills/ here and make them yours.
-.claude/skills/start/
-.claude/skills/resume/
-.claude/skills/close/
-.claude/skills/voice/
+systemd/*.socket
+systemd/*.conf
 
 # The agent's memory, notes, scratch and local helpers.
 memory/

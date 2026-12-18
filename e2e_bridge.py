@@ -13,7 +13,7 @@ master Ed25519 key per network, which vouches for the user's devices (1 to
 device the master trusts. An unknown key gets silence. There is no SAS and
 no confirm command on a bot; rotating a key means re-pasting it, and the file
 is reloaded when it changes. The bot only READS the pins file: the operator
-makes it root-owned (or denies it to the bot's Claude session), and the bot
+makes it root-owned (or denies it to the bot's Codex session), and the bot
 says so (E2E_PINS_WRITABLE) when it could write it.
 
 Trust is one of two rules, picked by whether the nick has a pinned key:
@@ -139,7 +139,7 @@ class PinsFile:
         self._emit("E2E_PINS_LOADED", f"N={len(pins)}")
         if pins_writable(self.path):
             self._emit("E2E_PINS_WRITABLE", f"PATH={self.path}",
-                       "the operator must make it root-owned or deny it to the bot's Claude")
+                       "the operator must make it root-owned or deny it to the bot's Codex")
 
 
 class Bridge:

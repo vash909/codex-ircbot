@@ -1,11 +1,9 @@
 """bot.py's optional knobs: BOT_TZ and the usage command's reply."""
-import io
-import json
 import os
 import sys
 import tempfile
 import unittest
-from unittest import mock
+from codex_worker import usage_line
 
 TMP = tempfile.mkdtemp()
 for var, name in (("BOT_LOG", "bot.log"), ("BOT_FIFO", "bot.send"), ("BOT_TRUST", "bot.trust"),
@@ -49,38 +47,18 @@ class TimeZoneTest(unittest.TestCase):
 
 
 class UsageLineTest(unittest.TestCase):
-    def setUp(self):
-        self._saved = (bot.USAGE_CREDS, bot._TZ)
-        bot._TZ = bot.ZoneInfo("UTC")
-        creds = os.path.join(tempfile.mkdtemp(), "credentials.json")
-        with open(creds, "w") as f:
-            json.dump({"claudeAiOauth": {"accessToken": "tok"}}, f)
-        bot.USAGE_CREDS = creds
+    def test_usage_windows(self):
+        line = usage_line({"rateLimits": {
+            "primary": {"windowDurationMins": 300, "usedPercent": 12},
+            "secondary": {"windowDurationMins": 10080, "usedPercent": 40}}})
+        self.assertEqual(line, "usage: 5h 12% (reset ?) · week 40% (reset ?)")
 
-    def tearDown(self):
-        bot.USAGE_CREDS, bot._TZ = self._saved
+    def test_limits_without_account(self):
+        self.assertEqual(usage_line({}), "usage: no readable limits")
 
-    def reply(self, data):
-        body = io.BytesIO(json.dumps(data).encode())
-        with mock.patch("urllib.request.urlopen", return_value=body):
-            return bot.usage_line()
-
-    def test_limits_are_labelled_in_english(self):
-        line = self.reply({"limits": [
-            {"kind": "session", "percent": 12, "resets_at": "2026-11-30T18:00:00+00:00"},
-            {"kind": "weekly_all", "percent": 40, "resets_at": "2026-12-03T09:00:00+00:00"},
-            {"kind": "weekly_scoped", "percent": 0},
-            {"kind": "weekly_scoped", "percent": 7, "resets_at": "2026-12-03T09:00:00+00:00",
-             "scope": {"model": {"display_name": "Opus"}}}]})
-        self.assertEqual(line, "usage: 5h session 12% (reset Mon 18:00) · week 40% "
-                               "(reset Thu 09:00) · week Opus 7% (reset Thu 09:00)")
-
-    def test_unreadable_credentials_say_so(self):
-        bot.USAGE_CREDS = os.path.join(TMP, "no-such-file.json")
-        self.assertEqual(bot.usage_line(), "usage: credentials unreadable (FileNotFoundError)")
-
-    def test_a_reply_without_limits_says_so(self):
-        self.assertEqual(self.reply({}), "usage: no readable limits in the reply")
+    def test_resets_are_rendered(self):
+        self.assertNotIn("reset ?", usage_line({"rateLimits": {
+            "primary": {"usedPercent": 12, "resetsAt": 1796061600}}}))
 
 
 if __name__ == "__main__":

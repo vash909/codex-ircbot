@@ -1,0 +1,31 @@
+[Unit]
+Description=Codex IRC worker for one local transport
+ConditionPathExists=/var/lib/codex-ircbot/work/AGENTS.md
+
+[Service]
+User=codex-ircbot
+Group=codex-ircbot
+WorkingDirectory=/var/lib/codex-ircbot/work
+Environment=HOME=/var/lib/codex-ircbot
+Environment=CODEX_HOME=/var/lib/codex-ircbot/.codex
+Environment=TZ=Europe/Rome
+EnvironmentFile=-/etc/codex-ircbot/worker.env
+ExecStart=/usr/bin/python3 -Bu /opt/codex-ircbot/codex_worker.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/var/lib/codex-ircbot
+InaccessiblePaths=/var/lib/ircbot-transport /etc/codex-ircbot
+MemoryHigh=512M
+MemoryMax=768M
+TasksMax=128
