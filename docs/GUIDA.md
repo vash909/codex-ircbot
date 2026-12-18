@@ -34,10 +34,10 @@ root rimane nel profilo di root e il servizio non lo vede.
 
 Per scegliere modello e livello di ragionamento imposta i due valori in
 `/etc/codex-ircbot/worker.env`. Verifica che il modello supporti il livello
-scelto. Ad esempio, per usare Astra con effort basso puoi scrivere
+scelto. Ad esempio, per usare Sol con effort basso puoi scrivere
 
 ```ini
-BOT_MODEL=gpt-6.3-astra
+BOT_MODEL=gpt-6.2-sol
 BOT_REASONING_EFFORT=low
 ```
 
