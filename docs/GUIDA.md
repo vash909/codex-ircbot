@@ -32,6 +32,18 @@ runuser -l codex-ircbot -c 'codex login status'
 Il login appartiene all'utente che esegue il worker. Un login fatto come
 root rimane nel profilo di root e il servizio non lo vede.
 
+Per scegliere modello e livello di ragionamento imposta i due valori in
+`/etc/codex-ircbot/worker.env`. Verifica che il modello supporti il livello
+scelto. Ad esempio, per usare Astra con effort basso puoi scrivere
+
+```ini
+BOT_MODEL=gpt-6.3-astra
+BOT_REASONING_EFFORT=low
+```
+
+Riavvia `ircbot-transport.service` per applicare le modifiche anche alle
+conversazioni in corso. La cronologia resta disponibile.
+
 ## 3. Verifica Grappa senza entrare su IRC
 
 In `/etc/codex-ircbot/transport.env` imposta soltanto l'origine di Grappa e
@@ -86,6 +98,10 @@ la conferma dei servizi IRC. Il bot trattiene i messaggi privati in attesa
 del WHOIS. In `bot.dmallow` puoi autorizzare conversazioni private senza
 attribuire poteri operativi. I file devono essere leggibili da `ircbot-transport`.
 Riavvia il trasporto dopo averli modificati.
+
+Quando Grappa omette l'host del mittente, il bot richiede un nuovo WHOIS
+per i nick in `bot.trust`. Accetta i comandi solo se i servizi confermano
+l'identità e l'host coincide con la maschera configurata.
 
 - Un utente può chiedere silenzio con `!mute`. Un utente verificato può
   riattivare la stanza con `!unmute`.

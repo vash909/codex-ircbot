@@ -162,9 +162,11 @@ local sidecars, including for DCC, invites and network administration.
   seconds expire. A stalled turn times out after 100 seconds and the next
   request gets a fresh App Server. No automatic replay of a failed message.
 - After 100 turns or 24 hours idle the next turn starts a new thread. Set
-  `BOT_SESSION_TURNS`, `BOT_SESSION_IDLE` (seconds) or `BOT_MODEL` in
-  `/etc/codex-ircbot/worker.env` to override the defaults. Restart the
-  transport to reconnect the worker.
+  `BOT_SESSION_TURNS` and `BOT_SESSION_IDLE` (seconds) in
+  `/etc/codex-ircbot/worker.env` to change those limits. In the same file,
+  `BOT_MODEL` selects the model and `BOT_REASONING_EFFORT` sets the effort
+  for every turn, including resumed conversations. Choose a value supported
+  by the model, for example `low`. Restart the transport to reconnect the worker.
 - The worker stores thread pointers and verified notes under
   `~/conversations/`. It archives diary files older than 14 days on access.
   Clearing a thread pointer does not erase Codex history or notes.

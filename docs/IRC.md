@@ -180,6 +180,11 @@ Trust is the combination of three checks, ALL required:
    the result is cached, and the cache resets on `PART` / `QUIT` / `NICK`
    change.
 
+Grappa v68 may omit the sender host on a `PRIVMSG`. For a listed nick the
+adapter then requests a fresh WHOIS and holds up to eight messages for up
+to ten seconds. A channel rank such as `@` cannot establish identity.
+Only a matching host and a positive services verdict authorize orders.
+
 If any check fails, a channel message is still emitted, as `MSG UNTRUSTED`,
 and for a listed nick a `TRUST_DENIED` line records the reason. A private
 message from a listed nick is emitted only once all three pass: it waits

@@ -42,6 +42,7 @@ class Grappa:
         self.topics = {}
         self.user_topic = "grappa:user:" + user
         self.network = None
+        self.awaiting_host = {}
 
     def request(self, method, path, data=None):
         cls = http.client.HTTPSConnection if self.url.scheme == "https" else http.client.HTTPConnection
@@ -223,19 +224,30 @@ class Grappa:
             bot.handle_server_line(f":{field(event['inviter'])} INVITE {bot.me} :{field(event['channel'])}")
         elif kind == "whois_bundle":
             nick = field(event["target"])
+            held = self.awaiting_host.pop(nick.lower(), None)
             # Grappa provides the upstream verdict and host. Never manufacture
             # identity from a cached nick list or from message text.
             if nick.lower() not in bot.whois_pending:
                 return
+            if held and time.monotonic() > held[0]:
+                bot.handle_server_line(f":grappa 318 {bot.me} {nick} :end")
+                return
             host = event.get("host")
-            if host and bot.host_matches(nick, host):
+            if host and bot.host_matches(nick, field(host)):
                 if event.get("is_registered") is True:
                     bot.handle_server_line(f":grappa 307 {bot.me} {nick} :identified")
                 elif event.get("account") and event["account"].lower() == nick.lower():
                     bot.handle_server_line(f":grappa 330 {bot.me} {nick} {nick} :identified")
             bot.handle_server_line(f":grappa 318 {bot.me} {nick} :end")
+            if held:
+                # With no positive services verdict, keep the host empty.
+                # The normal IRC gates then reject private orders.
+                resolved = host if nick.lower() in bot.verified else ""
+                for sender, line in held[1]:
+                    bot.handle_server_line(f":{sender}!user@{resolved} {line}")
         elif kind == "no_such_nick":
             nick = field(event.get("nick") or event["target"])
+            self.awaiting_host.pop(nick.lower(), None)
             bot.handle_server_line(f":grappa 318 {bot.me} {nick} :end")
 
     def message(self, msg):
@@ -252,7 +264,6 @@ class Grappa:
         host = meta.get("sender_host") or ""
         if host:
             field(host)
-        prefix = f":{nick}!user@{host}"
         channel = msg.get("channel", "")
         body = (msg.get("body") or "").replace("\r", " ").replace("\n", " ").replace("\0", "")
         if kind in ("privmsg", "notice", "action"):
@@ -276,7 +287,23 @@ class Grappa:
             if not channel.startswith(("#", "&")):
                 return
             line = kind.upper() + " " + field(channel)
-        bot.handle_server_line(prefix + " " + line)
+        key = nick.lower()
+        if kind in ("part", "quit", "nick_change", "join"):
+            self.awaiting_host.pop(key, None)
+        if kind == "privmsg" and not host and bot.is_trust_listed(nick):
+            # Grappa v68 often supplies only a channel rank in sender_prefix.
+            # Coalesce a short burst behind one fresh upstream identity check.
+            now = time.monotonic()
+            held = self.awaiting_host.get(key)
+            if not held or now > held[0]:
+                held = self.awaiting_host[key] = (now + 10, [])
+                bot.verified.discard(key)
+                bot.whois_pending.add(key)
+                bot.send_raw(f"WHOIS {nick}")
+            if len(held[1]) < 8:
+                held[1].append((nick, line))
+            return
+        bot.handle_server_line(f":{nick}!user@{host} {line}")
 
 
 def main():

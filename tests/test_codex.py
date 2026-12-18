@@ -171,6 +171,7 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(answer(self.server, event(kind="usage"), self.base)["kind"], "say")
         self.server.thread.assert_not_called()
 
+    @patch.dict(os.environ, BOT_MODEL="example-model", BOT_REASONING_EFFORT="low")
     def test_stdio_protocol_and_gate(self):
         fake = self.base / "codex"
         fake.write_text('''#!/usr/bin/env python3
@@ -185,10 +186,12 @@ for line in sys.stdin:
     if method=="initialize":
         send(id=msg["id"], result={})
     elif method=="thread/start":
+        assert msg["params"]["model"]=="example-model"
         assert msg["params"]["sandbox"]=="read-only"
         assert "persona" in msg["params"]["developerInstructions"]
         send(id=msg["id"],result={"thread":{"id":"thread"}})
     elif method=="turn/start":
+        assert msg["params"]["effort"]=="low"
         send(id=msg["id"],result={"turn":{"id":"turn"}})
         send(id=91,method="item/commandExecution/requestApproval",params={})
     elif msg["id"]==91:

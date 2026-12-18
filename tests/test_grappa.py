@@ -1,5 +1,6 @@
 """Grappa v68 fixtures. These tests never open a socket."""
 import json
+import os
 import unittest
 from unittest.mock import Mock, patch
 
@@ -13,6 +14,7 @@ class AdapterTest(unittest.TestCase):
         self.g.request = Mock()
         self.g.ws = Mock()
         self.bot = Mock(NICK="fred", me="fred", joined={"#test"}, whois_pending={"alice"})
+        self.bot.is_trust_listed.side_effect = lambda name: name.lower() == "alice"
         self.network = dict(slug="test", id=4, nick="fred", connection_state="connected")
 
     def attach(self):
@@ -77,6 +79,60 @@ class AdapterTest(unittest.TestCase):
             self.bot.handle_server_line.reset_mock()
         self.g.dispatch(data)
         self.assertIn("307 fred alice", self.bot.handle_server_line.call_args_list[0].args[0])
+
+    def operator_fixture(self):
+        from agent_link import Link
+        overrides = [patch.multiple(bot, NICK="fred", me="fred", joined={"#test"}, sock=self.g,
+                                    trust_rules=[("alice", "known=mask")], verified={"alice"},
+                                    whois_pending=set(), bridge=None, agent=None),
+                     patch.dict(os.environ, BOT_OPERATOR="alice", BOT_CHANNELS="#test"),
+                     patch.object(bot, "log"), patch.object(bot, "dm_reject_once")]
+        for override in overrides:
+            override.start()
+            self.addCleanup(override.stop)
+        self.g.attach([self.network], "test", bot)
+        bot.agent = Link(bot, "/unused")
+        bot.agent.manage = Mock()
+        self.dm = dict(sender="Alice", channel="fred", dm_with="Alice", kind="privmsg",
+                       body="!irc WHOIS bob", meta={})
+        self.verdict = dict(kind="whois_bundle", network="test", target="alice",
+                            host="known=mask", is_registered=True)
+
+    def test_hostless_messages_wait_for_upstream_identity(self):
+        self.operator_fixture()
+        self.g.message(self.dm)
+        self.g.message(dict(self.dm, dm_with=None, channel="#test", meta={"sender_prefix": "@"},
+                            body="fred: ping"))
+        self.g.ws.send.assert_called_once()
+        self.assertEqual(json.loads(self.g.ws.send.call_args.args[0])[3:],
+                         ["whois", {"network_id": 4, "nick": "Alice"}])
+        self.g.dispatch(dict(self.verdict, network="elsewhere"))
+        self.g.dispatch(dict(self.verdict, target="bob"))
+        bot.agent.manage.assert_not_called()
+        self.assertTrue(bot.agent.queue.empty())
+        self.g.dispatch(self.verdict)
+        bot.agent.manage.assert_called_once_with("WHOIS bob")
+        self.assertTrue(bot.agent.queue.get_nowait()[1]["trusted"])
+        self.g.message(self.dm)
+        self.g.dispatch(dict(self.verdict, is_registered=False))
+        bot.agent.manage.assert_called_once()
+
+    def test_hostless_private_orders_require_a_fresh_match(self):
+        self.operator_fixture()
+        for changes in (dict(host="wrong"), dict(host=""), dict(is_registered=False),
+                        dict(kind="no_such_nick")):
+            self.g.message(self.dm)
+            self.g.dispatch(dict(self.verdict, **changes))
+            self.g.dispatch(self.verdict)
+        self.g.message(self.dm)
+        self.g.message(dict(sender="alice", kind="quit"))
+        self.g.dispatch(self.verdict)
+        self.g.message(self.dm)
+        with patch("grappa.time.monotonic", return_value=float("inf")):
+            self.g.dispatch(self.verdict)
+        self.assertNotIn("alice", bot.verified)
+        bot.agent.manage.assert_not_called()
+        self.assertTrue(bot.agent.queue.empty())
 
     def test_messages_and_commands(self):
         self.attach()

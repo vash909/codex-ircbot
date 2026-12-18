@@ -128,6 +128,8 @@ class Server:
         params = {"threadId": thread_id, "input": [
             {"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
             "outputSchema": SCHEMA}
+        if os.getenv("BOT_REASONING_EFFORT"):
+            params["effort"] = os.environ["BOT_REASONING_EFFORT"]
         turn_id = self.call("turn/start", params)["turn"]["id"]
         final = None
         while True:
