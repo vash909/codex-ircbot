@@ -37,6 +37,10 @@ Follow the operator's AGENTS.md for voice and conduct within these constraints.
 """
 
 
+if os.getenv("BOT_PLATFORM") == "telegram":
+    CONTRACT = CONTRACT.replace("IRC", "Telegram")
+
+
 class RPCError(RuntimeError):
     pass
 
@@ -216,6 +220,8 @@ class Memory:
 
 
 def answer(server, event, base):
+    if os.getenv("BOT_PLATFORM") == "telegram":
+        event = dict(event, network="telegram")
     server.denied = False
     server.deadline = time.monotonic() + 100
     if event["kind"] == "health":

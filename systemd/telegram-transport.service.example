@@ -1,0 +1,30 @@
+[Unit]
+Description=Telegram long polling for Codex
+After=network-online.target codex-telegram.socket
+Requires=codex-telegram.socket
+Wants=network-online.target
+
+[Service]
+User=telegram-transport
+Group=telegram-transport
+StateDirectory=telegram-transport
+StateDirectoryMode=0700
+WorkingDirectory=/var/lib/telegram-transport
+LoadCredential=telegram.token:/etc/codex-ircbot/telegram.token
+LoadCredential=telegram.json:/etc/codex-ircbot/telegram.json
+Environment=TG_LISTEN=mentions
+ExecStart=/usr/bin/python3 -Bu /opt/codex-ircbot/telegram_transport.py
+Restart=always
+RestartSec=10
+UMask=0077
+ProtectSystem=strict
+ProtectHome=yes
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+InaccessiblePaths=/var/lib/codex-ircbot /var/lib/ircbot-transport /etc/codex-ircbot
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target

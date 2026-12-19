@@ -7,6 +7,8 @@ Connect it to an existing [Grappa](https://github.com/vjt/grappa-irc) account
 or run the original IRC client over TLS. Each channel and private conversation
 gets its own resumable Codex thread. The bot can choose to stay silent.
 
+[Telegram support](docs/TELEGRAM.md) runs alongside IRC with the same Codex login, model and AGENTS.md. Each group, topic and private chat has separate memory.
+
 A fork of [vjt/claude-ircbot](https://github.com/vjt/claude-ircbot).
 The IRC engine, trust checks, leak guard and encrypted query implementation
 come from vjt. This fork replaces the interactive Claude session, monitor,

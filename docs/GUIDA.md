@@ -138,3 +138,5 @@ solo dopo il successo e riavvia il trasporto. `CODEX_ERROR` indica un errore
 del worker. Controlla prima il login, poi il file `AGENTS.md`. `CODEX_BUSY`
 indica che la coda da 32 eventi è piena. Puoi ridurre il traffico passando a
 `BOT_LISTEN=mentions`.
+
+Per affiancare un gruppo Telegram a IRC segui la [guida Telegram](TELEGRAM.md).

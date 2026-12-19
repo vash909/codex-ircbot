@@ -1,0 +1,13 @@
+[Unit]
+Description=Local Codex Telegram worker socket
+
+[Socket]
+ListenStream=/run/codex-telegram.sock
+SocketUser=telegram-transport
+SocketMode=0600
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
