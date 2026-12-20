@@ -51,6 +51,19 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(event["target"], "-100/9")
         self.assertEqual(self.api.call.call_args.kwargs["message_thread_id"], 9)
 
+    def test_memory_only_for_operator_in_private_reply(self):
+        for cmd in ("/remember abc", "/memory", "/recall abc", "/forget xyz"):
+            self.send(cmd)
+            self.send(cmd, uid=1, cid=-999)
+            self.send(cmd, uid=1, forward_origin={"type": "user"})
+        self.worker.assert_not_called()
+        self.send("/remember@ExampleBot Test ABC", uid=1)
+        event = self.worker.call_args.args[0]
+        self.assertTrue(event["operator"])
+        self.assertEqual((event["target"], event["args"]), ("-100", "Test ABC"))
+        self.assertEqual(self.api.call.call_args.kwargs["chat_id"], 1)
+        self.assertNotIn("reply_parameters", self.api.call.call_args.kwargs)
+
     def test_operator(self):
         self.send("/mute", uid=1)
         self.send("/unmute")

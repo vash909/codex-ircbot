@@ -153,6 +153,16 @@ Mute and pause are in-memory controls. For persistent exclusions configure
 or change its own permission policy. The original FIFO remains available to
 local sidecars, including for DCC, invites and network administration.
 
+## Operator memory commands
+
+Use `!remember project: Studio setup`, `!memory`, `!recall studio` and
+`!forget ID` on IRC. On Telegram use `/` in place of `!`. Only the verified
+IRC operator or configured Telegram user ID can run them. The bot answers
+privately, using the memory of the conversation where you entered the
+command. The command itself is visible there. Use `!memory help` or
+`/memory help` for syntax, or ask the bot to remind you.
+[Examples and deletion behaviour](docs/GUIDA.md#memoria-persistente).
+
 ## Sessions and supervision
 
 ![A log stream winds past a systemd pyramid and a watchdog timer](docs/img/companions.jpg)

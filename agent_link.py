@@ -1,6 +1,7 @@
 """Nonblocking, bounded bridge from transport events to an isolated Codex worker."""
 from collections import defaultdict, deque
 import hashlib
+from memory_commands import ACTIONS
 import json
 import os
 from pathlib import Path
@@ -122,7 +123,15 @@ class Link:
             if trusted and sender.lower() == self.operator:
                 self.manage(body[5:])
             return
-        if command in bot.USAGE_CMDS:
+        raw_command = re.sub(r"^" + re.escape(bot.me) + r"[:,]?\s+", "", body.strip(), flags=re.I)
+        words = raw_command.split(None, 1)
+        token = words[0].lower() if words else ""
+        operator = trusted and sender.lower() == self.operator
+        if token.startswith("!") and token[1:] in ACTIONS:
+            if not operator:
+                return
+            kind = token[1:]
+        elif command in bot.USAGE_CMDS:
             if not (trusted and bot.USAGE_ON and data.get("ENCRYPTED") == "1"):
                 return
             kind = "usage"
@@ -144,6 +153,8 @@ class Link:
                      encrypted=data.get("ENCRYPTED") == "1", confirmed=data.get("CONFIRMED") == "1",
                      identity=hashlib.sha256(data.get("HOST", "").encode()).hexdigest(),
                      context=list(self.context.pop(key, ())))
+        if kind in ACTIONS:
+            event.update(operator=True, args=words[1] if len(words) > 1 else "")
         self.submit(event)
 
     def manage(self, command):
@@ -198,7 +209,12 @@ class Link:
                 if reply["kind"] == "error":
                     self.bot.emit("CODEX_ERROR", reply.get("reason", "worker"))
                     continue
-                line = reply_line(event, reply)
+                destination = event
+                if event["kind"] in ACTIONS:
+                    if self.operator not in self.bot.verified:
+                        continue
+                    destination = dict(event, target=self.operator)
+                line = reply_line(destination, reply)
                 if line and self.current(event, generation):
                     self.bot.run_cmd(line)
                     time.sleep(1)

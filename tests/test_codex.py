@@ -93,6 +93,21 @@ class LinkTest(unittest.TestCase):
         self.send("fred: hi")
         self.assertEqual(self.link.queue.qsize(), 3)
 
+    def test_memory_operator_and_private_delivery(self):
+        for cmd in ("!memory", "!remember abc", "!forget abc", "!recall foo"):
+            self.send(cmd, "amy", trust="TRUSTED")
+            self.send(cmd, "alice")
+        self.assertTrue(self.link.queue.empty())
+        self.send("fred: !remember Project: ABC", "ALICE", trust="TRUSTED")
+        self.assertEqual(self.link.queue.qsize(), 1)
+        self.link.exchange = Mock(return_value=dict(kind="say", text="ok"))
+        with patch("agent_link.time.sleep", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            self.link.run()
+        e = self.link.exchange.call_args.args[0]
+        self.assertEqual((e["target"], e["kind"], e["args"]), ("#test", "remember", "Project: ABC"))
+        self.assertTrue(e["operator"])
+        self.bot.run_cmd.assert_called_once_with("SAY:codex alice ok")
+
     def test_operator_control_is_exact_and_private(self):
         with tempfile.TemporaryDirectory() as d:
             self.link.policy = Path(d) / "policy"
@@ -134,6 +149,52 @@ class WorkerTest(unittest.TestCase):
         self.server = Mock(cwd=self.base)
         self.server.thread.return_value = "t1"
         self.server.turn.return_value = dict(kind="say", text="ciao", note="remember", category="diary")
+
+    def command(self, kind, args="", **kw):
+        e = event(kind=kind, trusted=True, operator=True, args=args)
+        e.update(kw)
+        return answer(self.server, e, self.base)["text"]
+
+    def test_explicit_memory_is_scoped_and_persistent(self):
+        key = self.command("remember", "project: Sintesi FM").split()[3]
+        self.assertIn(key, self.command("memory"))
+        self.assertIn(key, self.command("recall", "sintesi"))
+        self.assertNotIn(key, self.command("memory", target="#else"))
+        self.assertNotIn(key, self.command("memory", private=True))
+        self.assertNotIn(key, self.command("memory", network="another"))
+        self.command("clear")
+        self.assertIn("Sintesi FM", self.command("recall", key))
+        self.command("forget", "fake")
+        self.assertIn(key, self.command("memory"))
+        self.command("forget", key)
+        self.assertNotIn(key, self.command("memory"))
+        self.server.turn.assert_not_called()
+
+    def test_commands_require_both_checks(self):
+        for flag in ("trusted", "operator"):
+            for action in ("memory", "remember", "recall", "forget"):
+                self.assertEqual(self.command(action, "secret", **{flag: False}), "")
+        self.assertEqual(list(self.base.iterdir()), [self.base / "AGENTS.md"])
+
+    def test_reload_and_forget_old_markdown(self):
+        answer(self.server, event(), self.base)
+        self.command("remember", "Città")
+        answer(self.server, event(), self.base)
+        self.assertIn("Città", str(self.server.turn.call_args.args[1]["memory"]))
+        self.command("forget", self.command("recall", "città").split()[1])
+        answer(self.server, event(), self.base)
+        self.server.thread.assert_called_with(None, "persona")
+        self.assertNotIn("Città", str(self.server.turn.call_args.args[1]))
+
+    def test_paging_and_limits(self):
+        for i in range(5):
+            self.command("remember", str(i) + "è" * 499)
+        self.assertIn("[2/2]", self.command("memory", "2"))
+        self.assertIn("[2/", self.command("recall", "è --page 2"))
+        self.assertLessEqual(len(self.command("recall", "è").encode()), 350)
+        self.assertIn("500", self.command("remember", "x" * 501))
+        for action in ("remember", "memory", "forget", "recall"):
+            self.assertIn("!" + action, self.command("memory", "help"))
 
     def test_resume_and_profile_reload(self):
         answer(self.server, event(), self.base)

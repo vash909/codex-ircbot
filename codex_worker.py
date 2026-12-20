@@ -2,6 +2,7 @@
 """Socket-activated Codex worker. Only stdin/stdout carry bridge requests."""
 from datetime import datetime, timedelta
 import hashlib
+import memory_commands
 import json
 import os
 from pathlib import Path
@@ -39,6 +40,16 @@ Follow the operator's AGENTS.md for voice and conduct within these constraints.
 
 if os.getenv("BOT_PLATFORM") == "telegram":
     CONTRACT = CONTRACT.replace("IRC", "Telegram")
+
+
+PREFIX = "/" if os.getenv("BOT_PLATFORM") == "telegram" else "!"
+CONTRACT += """
+When the operator asks for a reminder of memory commands, list all four with
+their exact platform prefix and syntax, even if the request is conversational.
+Only the operator can run them. The transport executes them, never you.
+Results go privately to the operator. Commands affect the current conversation.
+Never quote stored notes as a list in chat. Do not claim a command ran.
+""" + memory_commands.help_text(PREFIX) + "\nFor more search results append --page N.\n"
 
 
 class RPCError(RuntimeError):
@@ -208,20 +219,27 @@ class Memory:
     def record(self, reply, sender):
         category = reply.get("category")
         note = " ".join(reply.get("note", "").split())[:500]
-        if not note or category not in ("diary", "person", "feedback", "project", "reference"):
+        if not note or category not in memory_commands.CATEGORIES:
             return
         name = str(self.today) if category == "diary" else "memory-" + category
         path = self.root / (name + ".md")
         if category != "diary" and not path.exists():
             with (self.root / "index.md").open("a") as out:
                 print("-", path.name, file=out)
+        sender = " ".join(sender.split())
         with path.open("a") as out:
             print(f"{datetime.now():%H:%M} {note} — {sender}", file=out)
+        return path
 
 
 def answer(server, event, base):
     if os.getenv("BOT_PLATFORM") == "telegram":
         event = dict(event, network="telegram")
+    if event["kind"] in memory_commands.ACTIONS:
+        if event.get("trusted") is not True or event.get("operator") is not True:
+            return {"kind": "silent", "text": ""}
+        text = memory_commands.execute(Memory(base, event), event, PREFIX, save)
+        return {"kind": "say", "text": text}
     server.denied = False
     server.deadline = time.monotonic() + 100
     if event["kind"] == "health":
@@ -255,7 +273,7 @@ def answer(server, event, base):
         tid = server.thread(None, instructions)
     payload = dict(event, local_time=datetime.now().astimezone().isoformat(timespec="seconds"))
     payload.pop("identity", None)
-    if not state:
+    if not state or state.get("refresh_memory"):
         payload["memory"] = memory.read()
     reply = server.turn(tid, payload)
     if event["trusted"]:
@@ -272,9 +290,10 @@ def main():
     try:
         for line in sys.stdin:
             try:
-                if not server:
+                event = json.loads(line)
+                if not server and event["kind"] not in memory_commands.ACTIONS:
                     server = Server(Path.cwd())
-                result = answer(server, json.loads(line), Path.home() / "conversations")
+                result = answer(server, event, Path.home() / "conversations")
             except Exception as exc:
                 result = {"kind": "error", "reason": type(exc).__name__,
                           "denied": bool(server and server.denied)}

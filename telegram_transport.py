@@ -1,6 +1,7 @@
 """Telegram Bot API long polling. One operator and one group per installation."""
 from collections import defaultdict, deque
 import http.client
+from memory_commands import ACTIONS
 import json
 import os
 from pathlib import Path
@@ -66,7 +67,8 @@ class Transport:
             return
         state = self.state
         operator = uid == state.get("operator")
-        first, _, args = text.partition(" ")
+        first, *rest = text.split(None, 1)
+        args = rest[0] if rest else ""
         cmd, at, name = first.lower().partition("@")
         if cmd.startswith("/") and at and "@" + name != self.mention:
             return
@@ -77,7 +79,11 @@ class Transport:
         topic = msg.get("message_thread_id") if msg.get("is_topic_message") else None
         target = str(cid) + ("/" + str(topic) if topic else "")
         kind = "MSG"
-        if cmd.startswith(("/", "!")):
+        if cmd.startswith("/") and cmd[1:] in ACTIONS:
+            if not operator:
+                return
+            kind = cmd[1:]
+        elif cmd.startswith(("/", "!")):
             action = cmd[1:]
             if not operator or args or action not in (
                     "mute", "unmute", "close", "resume", "clear", "start", "usage", "token", "bolletta"):
@@ -105,6 +111,8 @@ class Transport:
                      sender=label, identity=str(uid), body=text[:4096], trusted=operator,
                      private=private, encrypted=False, confirmed=False,
                      context=list(self.context.pop(target, ())))
+        if kind in ACTIONS:
+            event.update(operator=True, args=args)
         answer = self.worker(event)
         if answer.get("kind") == "error":
             print("WORKER_ERROR", flush=True)
@@ -112,7 +120,10 @@ class Transport:
         if answer.get("kind") not in ("say", "act", "notice") or answer.get("denied"):
             return
         body = answer["text"].strip()[:4000]
-        if body:
+        if body and kind in ACTIONS:
+            self.api.call("sendMessage", chat_id=uid, text=body,
+                          link_preview_options={"is_disabled": True})
+        elif body:
             params = dict(chat_id=cid, text=body, reply_parameters={"message_id": msg["message_id"]})
             if topic:
                 params["message_thread_id"] = topic

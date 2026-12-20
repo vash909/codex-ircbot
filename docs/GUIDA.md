@@ -140,3 +140,34 @@ indica che la coda da 32 eventi è piena. Puoi ridurre il traffico passando a
 `BOT_LISTEN=mentions`.
 
 Per affiancare un gruppo Telegram a IRC segui la [guida Telegram](TELEGRAM.md).
+
+## Memoria persistente
+
+Solo l'operatore IRC verificato indicato da `BOT_OPERATOR` e l'utente
+Telegram configurato tramite ID possono usare questi comandi. I comandi
+agiscono direttamente sui file Markdown della conversazione, senza consumare
+un turno del modello. Comprendono le note precedenti e il diario archiviato.
+
+| Telegram | IRC | Effetto |
+|---|---|---|
+| `/remember project: Studio FM` | `!remember project: Studio FM` | Salva la nota e restituisce il suo ID |
+| `/memory 2` | `!memory 2` | Mostra la seconda pagina delle note con ID e anteprime |
+| `/recall studio` | `!recall studio` | Cerca per testo o ID. Aggiungi `--page 2` per proseguire |
+| `/forget 0123456789` | `!forget 0123456789` | Elimina la sola nota con quell'ID |
+| `/memory help` | `!memory help` | Mostra la sintassi dei quattro comandi |
+
+Usa `memory` senza numero per la prima pagina. Puoi scegliere `person`,
+`project`, `feedback`, `diary` o `reference` scrivendo la categoria seguita
+da due punti. Senza categoria si usa `reference`. Il limite è 500 caratteri
+per nota, entro i limiti di lunghezza del messaggio del client.
+
+Scrivi il comando nella conversazione interessata. Nel gruppo o canale
+tutti vedono il comando e il testo che digiti. La risposta arriva in privato.
+Su Telegram avvia prima una chat privata con il bot. Le chat private hanno
+memoria distinta da gruppi, canali e argomenti. Le note di una stanza possono
+influenzare le risposte visibili a tutti i partecipanti. Evita dati sensibili.
+
+Dopo `forget` il prossimo turno apre una nuova sessione per quella conversazione.
+Le altre note rimangono. La cancellazione non modifica le cronologie di
+Codex, Telegram o IRC, i log o i backup. Il modello riceve una selezione di
+note recenti. Per consultare le altre usa la ricerca per testo o ID.

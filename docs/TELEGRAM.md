@@ -64,3 +64,5 @@ Dopo una modifica a token, ID o configurazione del worker riavvia
 `telegram-transport.service`. Il cursore in `/var/lib/telegram-transport`
 evita di ripetere le risposte. Il bot scarta i messaggi più vecchi di due
 minuti e non ritenta i turni falliti.
+
+Per gestire le note con i comandi riservati all’operatore consulta [Memoria persistente](GUIDA.md#memoria-persistente).
