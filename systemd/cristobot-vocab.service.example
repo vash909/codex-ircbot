@@ -1,0 +1,20 @@
+[Unit]
+Description=CristoBOT vocabulary sampler
+Requires=cristobot-vocab.socket
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=cristobot.auth:/etc/codex-ircbot/cristobot.auth
+ExecStart=/usr/bin/python3 -Bu /opt/codex-ircbot/cristobot.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+RestrictAddressFamilies=AF_UNIX AF_INET
+InaccessiblePaths=/etc/codex-ircbot /var/lib/codex-ircbot /var/lib/ircbot-transport
+UMask=0077
+MemoryMax=96M
+Restart=on-failure
+RestartSec=2

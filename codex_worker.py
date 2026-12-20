@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import socket
 import subprocess
 import sys
 import threading
@@ -280,6 +281,26 @@ class Memory:
         return path
 
 
+def vocabulary():
+    path = os.getenv("BOT_VOCAB_SOCKET")
+    if not path:
+        return []
+    try:
+        from cristobot import phrases
+        with socket.socket(socket.AF_UNIX) as client:
+            client.settimeout(2.5)
+            client.connect(path)
+            with client.makefile("rb") as stream:
+                values = json.loads(stream.readline(4096))
+        if isinstance(values, list) and 5 <= len(values) <= 10:
+            cleaned = phrases([{"txt": value} for value in values])
+            if len(cleaned) >= 5:
+                return cleaned
+    except (OSError, ValueError):
+        pass
+    return []
+
+
 def answer(server, event, base):
     if os.getenv("BOT_PLATFORM") == "telegram":
         event = dict(event, network="telegram")
@@ -325,6 +346,8 @@ def answer(server, event, base):
     payload.pop("identity", None)
     if not state or state.get("refresh_memory"):
         payload["memory"] = memory.read()
+    if os.getenv("BOT_VOCAB_SOCKET"):
+        payload["cristobot"] = vocabulary()
     reply = server.turn(tid, payload)
     if event["trusted"]:
         memory.record(reply, event["sender"])

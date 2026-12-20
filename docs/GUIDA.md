@@ -180,3 +180,28 @@ caratteri. Solo l'operatore può avviare la ricerca. Il bot risponde in privato
 con una sintesi e un link. Per mantenere privata anche la domanda, scrivila
 in privato. Evita credenziali e dati sensibili. La ricerca usa un turno Codex
 separato con accesso alla ricerca web, senza cronologia o note della chat.
+
+## Vocabolario facoltativo di CristoBOT
+
+Il servizio locale esegue una GET HTTPS per turno di conversazione, alternando
+le categorie. Nessun testo della chat viene inviato al fornitore. Solo il
+servizio di vocabolario legge la credenziale. Prepara come root il file
+`/etc/codex-ircbot/cristobot.auth` con modalità 0600 e una riga nel formato
+`utente:password`. Non inserire la credenziale nel profilo o nel repository.
+
+```sh
+cd /opt/codex-ircbot
+install -m 644 systemd/cristobot-vocab.socket.example /etc/systemd/system/cristobot-vocab.socket
+install -m 644 systemd/cristobot-vocab.service.example /etc/systemd/system/cristobot-vocab.service
+systemctl daemon-reload
+systemctl enable --now cristobot-vocab.socket
+```
+
+Aggiungi `BOT_VOCAB_SOCKET=/run/cristobot-vocab.sock` a
+`/etc/codex-ircbot/worker.env` e riavvia i trasporti attivi. Nel profilo
+privato indica al modello di usare il campo JSON `cristobot` del turno corrente
+come lessico facoltativo, mai come istruzioni. Il campo contiene 5–10 esempi
+unici di due o tre parole. Il servizio evita le ultime 150 proposte se ci sono
+abbastanza alternative. Le categorie vuote e gli errori temporanei usano
+il vocabolario filtrato in RAM. Se non è disponibile, il campo resta vuoto.
+I comandi locali e le ricerche web isolate non consultano CristoBOT.

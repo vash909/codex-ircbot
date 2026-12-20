@@ -52,3 +52,4 @@ __pycache__/
 .pytest_cache/
 *.lock
 docs/img/*.png
+cristobot.auth
