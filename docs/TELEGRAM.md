@@ -40,7 +40,7 @@ install -m 644 systemd/codex-telegram.socket.example /etc/systemd/system/codex-t
 install -m 644 systemd/telegram-transport.service.example /etc/systemd/system/telegram-transport.service
 install -m 644 systemd/codex-ircbot@.service.example /etc/systemd/system/codex-telegram@.service
 install -d /etc/systemd/system/codex-telegram@.service.d
-printf '[Service]\\nEnvironment=BOT_PLATFORM=telegram\\n' > /etc/systemd/system/codex-telegram@.service.d/platform.conf
+printf '%s\n' '[Service]' 'Environment=BOT_PLATFORM=telegram' > /etc/systemd/system/codex-telegram@.service.d/platform.conf
 systemctl daemon-reload
 systemctl enable --now codex-telegram.socket telegram-transport.service
 journalctl -u telegram-transport.service -n 10 --no-pager

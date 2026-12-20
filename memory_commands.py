@@ -4,6 +4,7 @@ import hashlib
 import re
 
 ACTIONS = {"remember", "forget", "memory", "recall"}
+OPERATOR_ACTIONS = ACTIONS | {"search"}
 CATEGORIES = {"diary", "person", "feedback", "project", "reference"}
 
 
@@ -11,7 +12,7 @@ def help_text(prefix):
     return (f"{prefix}remember [categoria:] testo · {prefix}memory [pagina] · "
             f"{prefix}recall parola o ID · {prefix}forget ID · "
             "Categorie: person, feedback, project, reference (default), diary. "
-            f"Per la guida: {prefix}memory help")
+            f"{prefix}search domanda · Per la guida: {prefix}memory help")
 
 
 def entries(root):

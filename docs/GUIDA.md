@@ -171,3 +171,12 @@ Dopo `forget` il prossimo turno apre una nuova sessione per quella conversazione
 Le altre note rimangono. La cancellazione non modifica le cronologie di
 Codex, Telegram o IRC, i log o i backup. Il modello riceve una selezione di
 note recenti. Per consultare le altre usa la ricerca per testo o ID.
+
+## Ricerca web
+
+Scrivi `/search ultime novità Debian` su Telegram oppure
+`!search ultime novità Debian` su IRC. La domanda può contenere fino a 500
+caratteri. Solo l'operatore può avviare la ricerca. Il bot risponde in privato
+con una sintesi e un link. Per mantenere privata anche la domanda, scrivila
+in privato. Evita credenziali e dati sensibili. La ricerca usa un turno Codex
+separato con accesso alla ricerca web, senza cronologia o note della chat.

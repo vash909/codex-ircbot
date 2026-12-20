@@ -125,7 +125,7 @@ stdio on demand. No terminal multiplexer or public agent port is needed.
   the destination and strips control characters. A reply is limited to 350
   UTF-8 bytes. Encrypted requests force an encrypted reply.
 - The worker uses a read-only sandbox with shell, plugins, hooks, subagents
-  and web search disabled. Approval requests are declined immediately.
+  and ordinary chat web search disabled. Approval requests are declined immediately.
   The service accounts cannot read each other's state directories.
 - Set `BOT_OPERATOR` to an independently verified nick. An operator can send
   `!irc WHOIS bob` in a private message only if the matching line `WHOIS bob`
@@ -162,6 +162,14 @@ privately, using the memory of the conversation where you entered the
 command. The command itself is visible there. Use `!memory help` or
 `/memory help` for syntax, or ask the bot to remind you.
 [Examples and deletion behaviour](docs/GUIDA.md#memoria-persistente).
+
+## Operator web search
+
+Use `/search question` on Telegram or `!search question` on IRC. Only the
+verified operator can launch a search. A separate ephemeral Codex thread
+receives the query without chat history, notes or AGENTS.md. Live search is
+enabled only for this request. Results go privately to the operator with a
+source link. Queries entered in a room remain visible to participants.
 
 ## Sessions and supervision
 

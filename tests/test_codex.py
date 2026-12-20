@@ -94,7 +94,7 @@ class LinkTest(unittest.TestCase):
         self.assertEqual(self.link.queue.qsize(), 3)
 
     def test_memory_operator_and_private_delivery(self):
-        for cmd in ("!memory", "!remember abc", "!forget abc", "!recall foo"):
+        for cmd in ("!search test", "!memory", "!remember abc", "!forget abc", "!recall foo"):
             self.send(cmd, "amy", trust="TRUSTED")
             self.send(cmd, "alice")
         self.assertTrue(self.link.queue.empty())
@@ -172,7 +172,7 @@ class WorkerTest(unittest.TestCase):
 
     def test_commands_require_both_checks(self):
         for flag in ("trusted", "operator"):
-            for action in ("memory", "remember", "recall", "forget"):
+            for action in ("memory", "remember", "recall", "forget", "search"):
                 self.assertEqual(self.command(action, "secret", **{flag: False}), "")
         self.assertEqual(list(self.base.iterdir()), [self.base / "AGENTS.md"])
 
@@ -185,6 +185,23 @@ class WorkerTest(unittest.TestCase):
         answer(self.server, event(), self.base)
         self.server.thread.assert_called_with(None, "persona")
         self.assertNotIn("Città", str(self.server.turn.call_args.args[1]))
+
+    @patch("codex_worker.Server")
+    def test_search_only_sends_query_and_requires_web_event(self, factory):
+        search = factory.return_value
+        search.thread.return_value = "ephemeral"
+        search.turn.return_value = dict(summary="ok", source="https://example.org/")
+        search.denied = False
+        search.searched = False
+        self.assertNotIn("https:", self.command("search", "test"))
+        search.searched = True
+        result = self.command("search", "test", context=[["nick", "private"]])
+        self.assertIn("https://example.org/", result)
+        search.turn.assert_called_with("ephemeral", {"query": "test"})
+        self.assertTrue(factory.call_args.kwargs["search"])
+        search.turn.return_value["source"] = "file:///etc/hosts"
+        self.assertNotIn("file:", self.command("search", "test"))
+        self.assertEqual(list(self.base.iterdir()), [self.base / "AGENTS.md"])
 
     def test_paging_and_limits(self):
         for i in range(5):

@@ -1,7 +1,7 @@
 """Nonblocking, bounded bridge from transport events to an isolated Codex worker."""
 from collections import defaultdict, deque
 import hashlib
-from memory_commands import ACTIONS
+from memory_commands import OPERATOR_ACTIONS
 import json
 import os
 from pathlib import Path
@@ -127,7 +127,7 @@ class Link:
         words = raw_command.split(None, 1)
         token = words[0].lower() if words else ""
         operator = trusted and sender.lower() == self.operator
-        if token.startswith("!") and token[1:] in ACTIONS:
+        if token.startswith("!") and token[1:] in OPERATOR_ACTIONS:
             if not operator:
                 return
             kind = token[1:]
@@ -153,7 +153,7 @@ class Link:
                      encrypted=data.get("ENCRYPTED") == "1", confirmed=data.get("CONFIRMED") == "1",
                      identity=hashlib.sha256(data.get("HOST", "").encode()).hexdigest(),
                      context=list(self.context.pop(key, ())))
-        if kind in ACTIONS:
+        if kind in OPERATOR_ACTIONS:
             event.update(operator=True, args=words[1] if len(words) > 1 else "")
         self.submit(event)
 
@@ -210,7 +210,7 @@ class Link:
                     self.bot.emit("CODEX_ERROR", reply.get("reason", "worker"))
                     continue
                 destination = event
-                if event["kind"] in ACTIONS:
+                if event["kind"] in OPERATOR_ACTIONS:
                     if self.operator not in self.bot.verified:
                         continue
                     destination = dict(event, target=self.operator)

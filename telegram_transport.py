@@ -1,7 +1,7 @@
 """Telegram Bot API long polling. One operator and one group per installation."""
 from collections import defaultdict, deque
 import http.client
-from memory_commands import ACTIONS
+from memory_commands import OPERATOR_ACTIONS
 import json
 import os
 from pathlib import Path
@@ -79,7 +79,7 @@ class Transport:
         topic = msg.get("message_thread_id") if msg.get("is_topic_message") else None
         target = str(cid) + ("/" + str(topic) if topic else "")
         kind = "MSG"
-        if cmd.startswith("/") and cmd[1:] in ACTIONS:
+        if cmd.startswith("/") and cmd[1:] in OPERATOR_ACTIONS:
             if not operator:
                 return
             kind = cmd[1:]
@@ -111,7 +111,7 @@ class Transport:
                      sender=label, identity=str(uid), body=text[:4096], trusted=operator,
                      private=private, encrypted=False, confirmed=False,
                      context=list(self.context.pop(target, ())))
-        if kind in ACTIONS:
+        if kind in OPERATOR_ACTIONS:
             event.update(operator=True, args=args)
         answer = self.worker(event)
         if answer.get("kind") == "error":
@@ -120,7 +120,7 @@ class Transport:
         if answer.get("kind") not in ("say", "act", "notice") or answer.get("denied"):
             return
         body = answer["text"].strip()[:4000]
-        if body and kind in ACTIONS:
+        if body and kind in OPERATOR_ACTIONS:
             self.api.call("sendMessage", chat_id=uid, text=body,
                           link_preview_options={"is_disabled": True})
         elif body:
