@@ -18,6 +18,28 @@ class TelegramTest(unittest.TestCase):
                "from": dict(id=uid, username="same_name"), "text": text, "message_id": 12}
         self.t.handle(dict(msg, **kw))
 
+    def test_group_allowlist_and_separate_context(self):
+        self.t = Transport(dict(id=8, username="ExampleBot"), dict(operator=1, groups=[-100, -102]),
+                           self.worker, self.api)
+        self.t.all_messages = False
+        self.send("first room")
+        self.send("@examplebot hi", cid=-102)
+        self.assertEqual(self.worker.call_args.args[0]["context"], [])
+        self.assertEqual(self.api.call.call_args.kwargs["chat_id"], -102)
+        self.send("/mute", uid=1, cid=-102)
+        self.send("@examplebot hi", cid=-102)
+        self.send("@examplebot hi", uid=1, cid=-103)
+        self.worker.assert_called_once()
+        self.send("@examplebot hi")
+        self.assertEqual(self.worker.call_args.args[0]["context"], [["same_name", "first room"]])
+        self.assertEqual(self.api.call.call_args.kwargs["chat_id"], -100)
+
+    def test_invalid_allowlist(self):
+        for groups in ([], None, "-100", [-100, 1], [True]):
+            with self.assertRaises(ValueError):
+                Transport(dict(id=8, username="ExampleBot"), dict(operator=1, groups=groups),
+                          self.worker, self.api)
+
     def test_isolation(self):
         self.send("@ExampleBot hello", cid=-101)
         self.send("hello", cid=2)

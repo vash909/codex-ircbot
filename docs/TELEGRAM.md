@@ -19,8 +19,13 @@ In `telegram.token` salva solo il token. In `telegram.json` inserisci gli ID
 numerici sostituendo questi valori di esempio.
 
 ```json
-{"bot": 123456789, "operator": 987654321, "group": -1001234567890}
+{"bot": 123456789, "operator": 987654321, "groups": [-1001234567890, -1001234567891]}
 ```
+
+Inserisci in `groups` solo gli ID dei gruppi autorizzati. Per le installazioni
+precedenti resta valido `group` con un solo ID. Se usi `groups`, includi anche
+il gruppo precedente se vuoi mantenerlo. Ogni gruppo ha memoria e contesto
+separati. Riavvia `telegram-transport.service` dopo ogni modifica.
 
 Per ricevere il contesto della stanza e le menzioni nel testo, disattiva
 [Group Privacy](https://core.telegram.org/bots/features#privacy-mode) e

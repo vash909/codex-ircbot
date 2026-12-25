@@ -1,4 +1,4 @@
-"""Telegram Bot API long polling. One operator and one group per installation."""
+"""Telegram Bot API long polling. One operator and an explicit group allowlist."""
 from collections import defaultdict, deque
 import http.client
 from memory_commands import OPERATOR_ACTIONS
@@ -50,6 +50,11 @@ class Worker:
 class Transport:
     def __init__(self, me, state, worker, api):
         self.me, self.state, self.worker, self.api = me, state, worker, api
+        groups = state.get("groups", [state.get("group")])
+        if (not isinstance(groups, list) or not groups or
+                any(type(cid) is not int or cid >= 0 for cid in groups)):
+            raise ValueError("Invalid Telegram group IDs")
+        self.groups = frozenset(groups)
         self.mention = "@" + me["username"].lower()
         self.context = defaultdict(lambda: deque(maxlen=10))
         self.closed = set()
@@ -72,7 +77,7 @@ class Transport:
         cmd, at, name = first.lower().partition("@")
         if cmd.startswith("/") and at and "@" + name != self.mention:
             return
-        if cmd == "/pair" or (private and not operator) or (not private and cid != state["group"]):
+        if cmd == "/pair" or (private and not operator) or (not private and cid not in self.groups):
             return
         if msg.get("forward_origin") or msg.get("via_bot"):
             return
@@ -142,13 +147,13 @@ def main():
     state = json.loads((Path(os.environ["CREDENTIALS_DIRECTORY"]) / "telegram.json").read_text())
     path = Path("cursor.json")
     cursor = json.loads(path.read_text()) if path.exists() else {}
-    if not (state["operator"] > 0 and state["group"] < 0):
+    if type(state["operator"]) is not int or state["operator"] <= 0:
         raise ValueError("Invalid Telegram IDs")
     me = api.call("getMe")
     if api.call("getWebhookInfo")["url"] or me["id"] != state["bot"]:
         raise RuntimeError("Check webhook and bot identity")
     transport = Transport(me, state, Worker(), api)
-    print("TELEGRAM_READY", me["username"], "group_active", bool(state.get("group")), flush=True)
+    print("TELEGRAM_READY", me["username"], "groups", len(transport.groups), flush=True)
     while True:
         updates = api.call("getUpdates", offset=cursor.get("offset", 0), timeout=25,
                            allowed_updates=["message"])
