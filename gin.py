@@ -52,8 +52,17 @@ class Proposal:
     version: str
 
 
+SENSITIVE = re.compile(
+    r"(?i)(?:github_pat_|gh[pousr]_|glpat-|xox[baprs]-|sk-(?:proj-)?[a-z0-9]{10}|"
+    r"-----BEGIN [A-Z ]*PRIVATE KEY|\b(?:AKIA|ASIA)[A-Z0-9]{16}|"
+    r"\b\d{7,12}:[\w-]{25,}|\b(?:basic|bearer)\s+[\w+/=-]{6,}|"
+    r"\b[a-z]+://[^/\s]+@|(?:password|passwd|secret|token|api[_-]?key|credenziali)\b|"
+    r"[A-Za-z0-9_+=-]{32,}|!gin\s+(?:conferma|annulla|dettagli))"
+)
+
+
 @dataclass(frozen=True)
-class PublicIssues:
+class PublicRead:
     text: str
 
 
@@ -73,7 +82,9 @@ class Desk:
             return self.operator, ""
         try:
             result = self.process(event)
-            if isinstance(result, PublicIssues):
+            if isinstance(result, PublicRead):
+                if SENSITIVE.search(clean(result.text)):
+                    return self.operator, "Risposta trattenuta per possibile contenuto sensibile."
                 return "#gin", short(result.text)
             return self.operator, short(result)
         except GinError as exc:
@@ -126,16 +137,17 @@ class Desk:
                 raise GinError("Richiesta non supportata.")
             arg = str(plan["number"]) if action == "issue" else plan["arg"]
         result = self.github.read(action, arg)
-        # Only direct API results are eligible. Model text, drafts and codes stay private.
-        if (action in ("list", "find", "issue") and not event["private"]
-                and event["target"].lower() == "#gin" and self.github.is_public()):
-            return PublicIssues(result)
         if action == "file":
-            plan = self.planner({"request": "Summarize this Gin file in Italian. " + text,
+            # Use only the requested repository file, never chat context or operator text.
+            plan = self.planner({"request": "Summarize this Gin file in Italian in under 180 bytes. "
+                                  "Never include credentials, commands or secrets.",
                                  "source": result})
             if plan["action"] != "summarize":
                 raise GinError("Sintesi non disponibile.")
-            return "Gin · " + plan["body"]
+            result = "Gin · " + plan["body"]
+        if (not event["private"] and event["target"].lower() == "#gin"
+                and self.github.is_public()):
+            return PublicRead(result)
         return result
 
     def propose(self, owner, plan):

@@ -91,7 +91,7 @@ class ApprovalTest(unittest.TestCase):
         with self.assertRaises(GinError):
             gh.issue(4)
 
-    def test_only_public_issue_results_in_gin(self):
+    def test_only_public_repo_results_in_gin(self):
         self.api.is_public.return_value = True
         self.api.read.return_value = "#49 Public title"
         def channel(text):
@@ -100,7 +100,13 @@ class ApprovalTest(unittest.TestCase):
             self.assertEqual(channel(text), ("#gin", "#49 Public title"))
             self.assertEqual(self.desk.reply(event(text))[0], "alice")
             self.assertEqual(self.desk.reply(event(text, private=False, target="#else"))[0], "alice")
-        self.assertEqual(channel("commits")[0], "alice")
+        self.assertEqual(channel("commits")[0], "#gin")
+        self.assertEqual(channel("labels")[0], "#gin")
+        self.api.read.return_value = "ghp_" + "Z" * 36
+        target, text = channel("commits")
+        self.assertEqual(target, "alice")
+        self.assertNotIn("ghp_", text)
+        self.api.read.return_value = "#49 Public title"
         self.assertEqual(channel("open a new issue")[0], "alice")
         self.plan.return_value.update(action="list")
         self.assertEqual(channel("leggi le issue di gin")[0], "#gin")

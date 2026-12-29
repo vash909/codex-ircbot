@@ -134,7 +134,7 @@ class Link:
         token = words[0].lower() if words else ""
         operator = trusted and sender.lower() == self.operator
         gin_topic = (re.search(r"\bgin\b", raw_command, re.I) or
-                     (key == "#gin" and re.search(r"\bissues?\b|#\d+", raw_command, re.I)))
+                     (key == "#gin" and re.search(r"\b(?:issues?|commits?|etichette|labels?|repo|repository)\b|#\d+", raw_command, re.I)))
         gin_request = (token == "!gin" or
                        (not token.startswith("!") and (addressed or private) and gin_topic))
         if self.gin and operator and gin_request and not data.get("ENCRYPTED"):
