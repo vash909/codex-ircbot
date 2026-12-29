@@ -34,6 +34,8 @@ class VocabularyTest(unittest.TestCase):
         response.read.return_value = b'[{"txt":"due parole", "who":"private"}]'
         self.assertEqual(cristobot.fetch("dio", "test"), ["due parole"])
 
+    # Keep the empty fixture on a different category from the only cached pool.
+    @patch("cristobot.random.shuffle", new=lambda items: None)
     def test_one_get_per_draw_with_cache_and_rotation(self):
         pool = ["test " + chr(97+i) + chr(97+j) for i in range(12) for j in range(15)]
         load = Mock(side_effect=[pool, OSError(), []] + [pool] * 8)
