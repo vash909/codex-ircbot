@@ -133,8 +133,10 @@ class Link:
         words = raw_command.split(None, 1)
         token = words[0].lower() if words else ""
         operator = trusted and sender.lower() == self.operator
+        gin_topic = (re.search(r"\bgin\b", raw_command, re.I) or
+                     (key == "#gin" and re.search(r"\bissues?\b|#\d+", raw_command, re.I)))
         gin_request = (token == "!gin" or
-                       (not token.startswith("!") and (addressed or private) and re.search(r"\bgin\b", raw_command, re.I)))
+                       (not token.startswith("!") and (addressed or private) and gin_topic))
         if self.gin and operator and gin_request and not data.get("ENCRYPTED"):
             kind = "gin"
         elif token == "!gin":
@@ -240,9 +242,9 @@ class Link:
                 if event["kind"] == "gin":
                     if self.operator not in self.bot.verified:
                         continue
-                    text = self.gin.handle(event)
-                    if text and self.operator in self.bot.verified:
-                        self.bot.run_cmd(f"SAY:gin {self.operator} {text}")
+                    target, text = self.gin.reply(event)
+                    if text and self.operator in self.bot.verified and self.current(event, generation):
+                        self.bot.run_cmd(f"SAY:gin {target} {text}")
                     continue
                 reply = self.exchange(event)
                 if reply.get("denied"):

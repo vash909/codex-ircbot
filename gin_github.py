@@ -49,6 +49,19 @@ def request(method, path, token, body=None):
         conn.close()
 
 
+def headline(title, limit):
+    title = " ".join(title.split())
+    if len(title.encode()) <= limit:
+        return title
+    prefix = title.encode()[:limit-3].decode(errors="ignore")
+    return (prefix.rpartition(" ")[0] or prefix) + "..."
+
+
+def issue_summary(item):
+    state = {"open": "aperta", "closed": "chiusa"}[item["state"]]
+    return f"#{item['number']} [{state}] {headline(item['title'], 140)} {WEB}/issues/{item['number']}"
+
+
 class GitHub:
     def __init__(self, credential):
         self.credential = Path(credential)
@@ -76,6 +89,10 @@ class GitHub:
             self.authenticate()
         return request(method, ROOT + suffix, self.token, body)
 
+    def is_public(self):
+        info = self.api("GET", "")
+        return info["id"] == REPO_ID and info["full_name"] == REPO and info["visibility"] == "public"
+
     def issue(self, number):
         if type(number) is not int or not 1 <= number <= 999999999:
             raise GinError("Numero issue non valido.")
@@ -87,7 +104,7 @@ class GitHub:
     def read(self, action, arg):
         if action == "issue":
             item = self.issue(int(arg.lstrip("#")) if arg.lstrip("#").isdigit() else 0)
-            return f"#{item['number']} [{item['state']}] {item['title'][:85]} {WEB}/issues/{item['number']}"
+            return issue_summary(item)
         if action == "commits":
             data = self.api("GET", "/commits?per_page=3")
             return " | ".join(x["sha"][:7] + " " + x["commit"]["message"].splitlines()[0][:45] for x in data)
@@ -115,7 +132,9 @@ class GitHub:
         else:
             raise GinError("Operazione sconosciuta.")
         issues = [i for i in data if "pull_request" not in i]
-        return " | ".join(f"#{i['number']} {i['title'][:40]}" for i in issues[:4]) or "Nessuna issue trovata."
+        if len(issues) == 1:
+            return issue_summary(issues[0])
+        return " | ".join(f"#{i['number']} {headline(i['title'], 45)}" for i in issues[:4]) or "Nessuna issue trovata."
 
     def write(self, action, number, payload, version):
         # Called only by the one-shot private confirmation path. Never retry writes.

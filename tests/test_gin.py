@@ -91,6 +91,36 @@ class ApprovalTest(unittest.TestCase):
         with self.assertRaises(GinError):
             gh.issue(4)
 
+    def test_only_public_issue_results_in_gin(self):
+        self.api.is_public.return_value = True
+        self.api.read.return_value = "#49 Public title"
+        def channel(text):
+            return self.desk.reply(event(text, private=False, target="#gin"))
+        for text in ("list", "find reconnect", "issue 49"):
+            self.assertEqual(channel(text), ("#gin", "#49 Public title"))
+            self.assertEqual(self.desk.reply(event(text))[0], "alice")
+            self.assertEqual(self.desk.reply(event(text, private=False, target="#else"))[0], "alice")
+        self.assertEqual(channel("commits")[0], "alice")
+        self.assertEqual(channel("open a new issue")[0], "alice")
+        self.plan.return_value.update(action="list")
+        self.assertEqual(channel("leggi le issue di gin")[0], "#gin")
+        self.api.is_public.return_value = False
+        self.assertEqual(channel("list")[0], "alice")
+        self.api.read.side_effect = GinError("failed")
+        self.assertEqual(channel("list"), ("alice", "failed"))
+        self.api.write.assert_not_called()
+
+    def test_single_public_issue_has_full_title_and_link(self):
+        gh = GitHub("unused")
+        title = "Use a compact chat format for messages in out logs"
+        gh.api = Mock(return_value=[dict(number=49, title=title, state="open"),
+                                    dict(number=48, pull_request={})])
+        text = gh.read("list", "")
+        self.assertIn(title, text)
+        self.assertIn("https://github.com/vash909/gin/issues/49", text)
+        self.assertNotIn("#48", text)
+        self.assertLessEqual(len(text.encode()), 230)
+
     def test_irc_routing(self):
         with patch.dict(os.environ, BOT_OPERATOR="alice", BOT_GIN="1", CREDENTIALS_DIRECTORY="/unused"):
             b = Mock(me="fred", NICK="fred", HOST="test", FIFO="fifo", SERVICE_NICKS=set(),
@@ -104,6 +134,8 @@ class ApprovalTest(unittest.TestCase):
         send("fred: !gin conferma abc")
         self.assertTrue(link.queue.empty())
         send("fred: apri una issue su gin", to="#test")
+        self.assertEqual(link.queue.get_nowait()[1]["kind"], "gin")
+        send("fred leggi le issue", to="#gin")
         self.assertEqual(link.queue.get_nowait()[1]["kind"], "gin")
         send("!gin conferma abc")
         self.assertEqual(link.queue.get_nowait()[1]["args"], "conferma abc")

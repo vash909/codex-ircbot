@@ -52,6 +52,11 @@ class Proposal:
     version: str
 
 
+@dataclass(frozen=True)
+class PublicIssues:
+    text: str
+
+
 class Desk:
     def __init__(self, github, operator, planner):
         self.github = github
@@ -60,15 +65,21 @@ class Desk:
         self.pending = None
 
     def handle(self, event):
+        return self.reply(event)[1]
+
+    def reply(self, event):
         if (not self.operator or event.get("trusted") is not True or
                 event["sender"].lower() != self.operator or not event.get("identity")):
-            return ""
+            return self.operator, ""
         try:
-            return short(self.process(event))
+            result = self.process(event)
+            if isinstance(result, PublicIssues):
+                return "#gin", short(result.text)
+            return self.operator, short(result)
         except GinError as exc:
-            return short(str(exc))
+            return self.operator, short(str(exc))
         except Exception:
-            return "Gin non disponibile. Controlla GitHub prima di riprovare, nessun reinvio automatico."
+            return self.operator, "Gin non disponibile. Controlla GitHub prima di riprovare, nessun reinvio automatico."
 
     def process(self, event):
         text = event["args"].strip()
@@ -115,6 +126,10 @@ class Desk:
                 raise GinError("Richiesta non supportata.")
             arg = str(plan["number"]) if action == "issue" else plan["arg"]
         result = self.github.read(action, arg)
+        # Only direct API results are eligible. Model text, drafts and codes stay private.
+        if (action in ("list", "find", "issue") and not event["private"]
+                and event["target"].lower() == "#gin" and self.github.is_public()):
+            return PublicIssues(result)
         if action == "file":
             plan = self.planner({"request": "Summarize this Gin file in Italian. " + text,
                                  "source": result})

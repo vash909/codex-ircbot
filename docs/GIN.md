@@ -1,8 +1,10 @@
 # Gin da IRC
 
 L'integrazione è facoltativa e limitata a `vash909/gin`. Solo l'operatore
-IRC verificato può attivarla. Le risposte arrivano in privato, una riga
-alla volta, anche per richieste in canale. Telegram non ha accesso.
+IRC verificato può attivarla. In `#gin` il bot risponde in canale alle richieste
+di elenco, ricerca e dettaglio delle issue pubbliche. Puoi scrivere
+`saltmanbot leggi le issue`. Le altre risposte, comprese bozze, conferme
+ed errori, arrivano in privato. Ogni risposta occupa una sola riga. Telegram non ha accesso.
 
 ## Uso
 
