@@ -45,6 +45,12 @@ class Link:
         self.context = defaultdict(lambda: deque(maxlen=10))
         self.mentions = os.getenv("BOT_LISTEN", "all") == "mentions"
         self.operator = os.getenv("BOT_OPERATOR", "").lower()
+        self.gin = None
+        if os.getenv("BOT_GIN") == "1" and self.operator:
+            from gin import Desk
+            from gin_github import GitHub
+            credential = Path(os.environ["CREDENTIALS_DIRECTORY"]) / "gin-app.json"
+            self.gin = Desk(GitHub(credential), self.operator, self.plan_gin)
         self.policy = Path(os.getenv("BOT_POLICY", bot.FIFO + ".policy"))
         self.ignored = set(os.getenv("BOT_IGNORE_NICKS", "").lower().split())
         self.allowed = set(os.getenv("BOT_CHANNELS", "").lower().split())
@@ -127,7 +133,13 @@ class Link:
         words = raw_command.split(None, 1)
         token = words[0].lower() if words else ""
         operator = trusted and sender.lower() == self.operator
-        if token.startswith("!") and token[1:] in OPERATOR_ACTIONS:
+        gin_request = (token == "!gin" or
+                       (not token.startswith("!") and (addressed or private) and re.search(r"\bgin\b", raw_command, re.I)))
+        if self.gin and operator and gin_request and not data.get("ENCRYPTED"):
+            kind = "gin"
+        elif token == "!gin":
+            return
+        elif token.startswith("!") and token[1:] in OPERATOR_ACTIONS:
             if not operator:
                 return
             kind = token[1:]
@@ -153,9 +165,31 @@ class Link:
                      encrypted=data.get("ENCRYPTED") == "1", confirmed=data.get("CONFIRMED") == "1",
                      identity=hashlib.sha256(data.get("HOST", "").encode()).hexdigest(),
                      context=list(self.context.pop(key, ())))
+        if kind == "gin":
+            event["args"] = (words[1] if len(words) > 1 else "") if token == "!gin" else raw_command
+            # Only an exact, hand-typed private command can reach the mutation path.
+            if event["args"].partition(" ")[0].lower() in ("conferma", "annulla", "dettagli"):
+                if not private or token != "!gin" or body.strip() != "!gin " + event["args"]:
+                    return
+            if not re.search(r"\b(discussione|conversazione|contesto|chat|messaggi|discussion|context)\b",
+                             event["args"], re.I):
+                event["context"] = []
         if kind in OPERATOR_ACTIONS:
             event.update(operator=True, args=words[1] if len(words) > 1 else "")
         self.submit(event)
+
+    def plan_gin(self, request):
+        try:
+            result = self.exchange(dict(kind="gin-plan", request=request))
+        except Exception:
+            if self.stream:
+                self.stream.close()
+                self.stream = None
+            raise
+        if result.get("kind") != "gin-plan":
+            from gin_github import GinError
+            raise GinError("Gin non ha potuto preparare una proposta.")
+        return result["plan"]
 
     def manage(self, command):
         """Only explicit operator DMs can match local allow rules, never model output."""
@@ -202,6 +236,13 @@ class Link:
             when, event, generation = self.queue.get()
             try:
                 if time.monotonic() - when > 120 or not self.current(event, generation):
+                    continue
+                if event["kind"] == "gin":
+                    if self.operator not in self.bot.verified:
+                        continue
+                    text = self.gin.handle(event)
+                    if text and self.operator in self.bot.verified:
+                        self.bot.run_cmd(f"SAY:gin {self.operator} {text}")
                     continue
                 reply = self.exchange(event)
                 if reply.get("denied"):

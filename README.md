@@ -225,3 +225,7 @@ original IRC and Olm suites. They need no account or live network after setup.
 [MIT](LICENSE). Original project and IRC protocol implementation by
 [vjt](https://github.com/vjt/claude-ircbot). The artwork reinterprets the
 five original README scenes for this fork.
+
+### Optional GitHub integration
+
+[Manage Gin issues from IRC](docs/GIN.md) with a private GitHub App. Every write requires a separate, one-time confirmation by the verified IRC operator in private.

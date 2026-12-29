@@ -53,3 +53,6 @@ __pycache__/
 *.lock
 docs/img/*.png
 cristobot.auth
+
+gin-app.json
+*.pem

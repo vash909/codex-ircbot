@@ -145,10 +145,12 @@ class Server:
                 raise RPCError(method)
             return msg["result"]
 
-    def thread(self, saved, instructions):
+    def thread(self, saved, instructions, *, task_rules=None):
         params = dict(cwd=str(self.cwd), sandbox="read-only",
                       approvalPolicy="on-request", approvalsReviewer="user",
                       developerInstructions=CONTRACT + "\n" + instructions)
+        if task_rules:
+            params.update(ephemeral=True, developerInstructions=task_rules)
         if self.search:
             params.update(ephemeral=True, developerInstructions=SEARCH_RULES)
         if os.getenv("BOT_MODEL"):
@@ -159,10 +161,10 @@ class Server:
             result = self.call("thread/start", params)
         return result["thread"]["id"]
 
-    def turn(self, thread_id, payload):
+    def turn(self, thread_id, payload, *, schema=None):
         params = {"threadId": thread_id, "input": [
             {"type": "text", "text": json.dumps(payload, ensure_ascii=False)}],
-            "outputSchema": SEARCH_SCHEMA if self.search else SCHEMA}
+            "outputSchema": schema or (SEARCH_SCHEMA if self.search else SCHEMA)}
         if os.getenv("BOT_REASONING_EFFORT"):
             params["effort"] = os.environ["BOT_REASONING_EFFORT"]
         turn_id = self.call("turn/start", params)["turn"]["id"]
@@ -313,6 +315,18 @@ def answer(server, event, base):
         return {"kind": "say", "text": text}
     server.denied = False
     server.deadline = time.monotonic() + 100
+    if event["kind"] == "gin-plan":
+        if PREFIX != "!":
+            return {"kind": "error", "reason": "IRC only"}
+        import gin
+        tid = server.thread(None, "", task_rules=gin.RULES)
+        try:
+            plan = server.turn(tid, event["request"], schema=gin.SCHEMA)
+            if server.denied:
+                raise RPCError("denied")
+            return {"kind": "gin-plan", "plan": plan}
+        finally:
+            server.call("thread/unsubscribe", {"threadId": tid})
     if event["kind"] == "health":
         info = server.call("account/read", {"refreshToken": False})
         return {"kind": "health", "authenticated": bool(info["account"]),

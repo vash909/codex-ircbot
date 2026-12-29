@@ -205,3 +205,5 @@ unici di due o tre parole. Il servizio evita le ultime 150 proposte se ci sono
 abbastanza alternative. Le categorie vuote e gli errori temporanei usano
 il vocabolario filtrato in RAM. Se non è disponibile, il campo resta vuoto.
 I comandi locali e le ricerche web isolate non consultano CristoBOT.
+
+Per gestire le issue del solo repository Gin da IRC consulta la [guida alle conferme GitHub](GIN.md).
